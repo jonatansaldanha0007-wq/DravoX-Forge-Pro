@@ -1,0 +1,117 @@
+name: Professional Release
+
+on:
+  push:
+    tags:
+      - "v2027.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows x64 plugin
+        shell: pwsh
+        run: |
+          cmake -S . -B build -DDRAVOX_BUILD_PLUGIN=ON -DDRAVOX_BUILD_DSP_TESTS=ON
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+          cmake --build build --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw "Windows x64 build failed" }
+          ctest --test-dir build -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw "Windows CTest failed" }
+          $bundle = Get-ChildItem build -Recurse -Directory -Filter "DRAVOX FORGE PRO 2027.vst3" | Select-Object -First 1
+          if (-not $bundle) { throw "Windows VST3 bundle not found" }
+          $module = Get-ChildItem $bundle.FullName -Recurse -File | Where-Object { $_.FullName -match "x86_64-win" } | Select-Object -First 1
+          if (-not $module) { throw "Windows x64 module not found in VST3 bundle" }
+          $standalone = Get-ChildItem build -Recurse -File -Filter "DRAVOX FORGE PRO 2027.exe" | Select-Object -First 1
+          if (-not $standalone) { throw "Windows Standalone executable not found" }
+          $out = "package/DRAVOX_FORGE_PRO_2027/Windows-x64"
+          New-Item -ItemType Directory -Force "$out/VST3", "$out/Standalone" | Out-Null
+          Copy-Item $bundle.FullName "$out/VST3/DRAVOX FORGE PRO 2027.vst3" -Recurse
+          Copy-Item $standalone.FullName "$out/Standalone/"
+          Copy-Item INSTALL.md "package/DRAVOX_FORGE_PRO_2027/"
+          Compress-Archive -Path "package/DRAVOX_FORGE_PRO_2027" -DestinationPath "$env:GITHUB_WORKSPACE/compiled-windows.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-windows
+          path: compiled-windows.zip
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install JUCE platform dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig1-dev libfreetype-dev libgl1-mesa-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxcursor-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+      - name: Build Linux x64 plugin
+        run: |
+          cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DDRAVOX_BUILD_PLUGIN=ON -DDRAVOX_BUILD_DSP_TESTS=ON
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+          bundle="$(find build -type d -name 'DRAVOX FORGE PRO 2027.vst3' -print -quit)"
+          module="$(find "$bundle" -type f -path '*/x86_64-linux/*' -print -quit)"
+          standalone="$(find build -type f -path '*/Standalone/DRAVOX FORGE PRO 2027' -print -quit)"
+          test -n "$bundle" && test -n "$module" && test -n "$standalone"
+          mkdir -p package/DRAVOX_FORGE_PRO_2027/Linux-x64/VST3 package/DRAVOX_FORGE_PRO_2027/Linux-x64/Standalone
+          cp -a "$bundle" package/DRAVOX_FORGE_PRO_2027/Linux-x64/VST3/
+          cp "$standalone" package/DRAVOX_FORGE_PRO_2027/Linux-x64/Standalone/
+          cp INSTALL.md package/DRAVOX_FORGE_PRO_2027/
+          cd package && zip -qr "$GITHUB_WORKSPACE/compiled-linux.zip" DRAVOX_FORGE_PRO_2027
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compiled-linux
+          path: compiled-linux.zip
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v2027.')
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiled-windows
+          path: release-input/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiled-linux
+          path: release-input/linux
+      - name: Assemble and verify independent packages
+        run: |
+          mkdir compiled
+          unzip -q release-input/windows/compiled-windows.zip -d compiled
+          unzip -q release-input/linux/compiled-linux.zip -d compiled
+          cd compiled
+          zip -qr ../DRAVOX_FORGE_PRO_2027_COMPILED.zip DRAVOX_FORGE_PRO_2027
+          cd ..
+          git archive --format=zip --prefix=DRAVOX_FORGE_PRO_2027_SOURCE/ "$GITHUB_SHA" -o DRAVOX_FORGE_PRO_2027_SOURCE.zip
+          unzip -t DRAVOX_FORGE_PRO_2027_COMPILED.zip
+          unzip -t DRAVOX_FORGE_PRO_2027_SOURCE.zip
+          test -s DRAVOX_FORGE_PRO_2027_COMPILED.zip
+          test -s DRAVOX_FORGE_PRO_2027_SOURCE.zip
+          sha256sum DRAVOX_FORGE_PRO_2027_COMPILED.zip DRAVOX_FORGE_PRO_2027_SOURCE.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: DRAVOX FORGE PRO 2027 — PROFESSIONAL RELEASE
+          body: |
+            Release generated from this exact source tag.
+
+            - Compiled package: Windows x64 and Linux x64 VST3 bundles and Standalone apps.
+            - Source package: complete tagged source tree, DSP, UI, assets, presets, scripts, docs and tests.
+            - Test suites run by the Windows and Linux jobs before publication.
+            - FL Studio host validation and real-vocal listening tests are not asserted by CI.
+          files: |
+            DRAVOX_FORGE_PRO_2027_COMPILED.zip
+            DRAVOX_FORGE_PRO_2027_SOURCE.zip
+          fail_on_unmatched_files: true

@@ -1,0 +1,24 @@
+DRAVOX FORGE PRO 2027 — BUILD RESULT
+Audit date: 2026-12-21
+
+LOCAL LINUX BUILD
+- JUCE 8.0.6; GNU C++ 13.3; Linux x86-64; Release.
+- VST3 and Standalone targets built successfully.
+- VST3 module is an x86-64 ELF shared object.
+- Standalone is an x86-64 ELF PIE executable.
+- ldd reported no unresolved VST3 shared-library dependencies in this container.
+
+AUTOMATED TESTS
+- Expanded CTest suite: 14/14 passed.
+- Fuzz/stress execution: 120,000 + 20,000 + 32,000 DSP blocks.
+- Parameter-combination check: 20,000 cases.
+- DRAVOX preset JSON: 50/50 entries validated.
+
+NOT TESTED
+- Windows build and VST3 loading, FL Studio, real vocal recordings, DAW latency,
+  CPU/dropouts, multiple instances, and long host sessions.
+- Commercial parity with other pitch-correction products.
+- Independent spectral-envelope/formant shifting (Presence/Body are broad tone filters).
+
+GitHub Actions builds Windows x64 and Linux x64 from the same tag, verifies artifacts
+and tests, then publishes the two requested ZIP assets only if both builds succeed.

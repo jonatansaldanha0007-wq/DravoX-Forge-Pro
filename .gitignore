@@ -1,0 +1,17 @@
+/build*/
+/.cache/
+/CMakeFiles/
+/CMakeCache.txt
+/backups/
+/.vs/
+/.idea/
+*.user
+*.suo
+*.vst3
+*.dll
+*.pdb
+*.zip
+*.log
+__pycache__/
+*.pyc
+.DS_Store
