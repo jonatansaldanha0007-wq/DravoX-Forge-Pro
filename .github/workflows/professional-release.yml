@@ -90,8 +90,8 @@ jobs:
       - name: Assemble and verify independent packages
         run: |
           mkdir compiled
-          unzip -q release-input/windows/compiled-windows.zip -d compiled
-          unzip -q release-input/linux/compiled-linux.zip -d compiled
+          unzip -oq release-input/windows/compiled-windows.zip -d compiled
+          unzip -oq release-input/linux/compiled-linux.zip -d compiled
           cd compiled
           zip -qr ../DRAVOX_FORGE_PRO_2027_COMPILED.zip DRAVOX_FORGE_PRO_2027
           cd ..
